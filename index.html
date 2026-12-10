@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SF swim conditions — China Beach &amp; Aquatic Park</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a harbor pilot's morning sheet — terse, numeric, trustworthy.
+   IDEA: the tidal-current table posted at a swim club door, redrawn live.
+   PICTURE: the Baker Beach ebb/flood curve across the next day, with "now" on it.
+   COLOUR+TYPE: fog white and Pacific slate, International Orange (the bridge) marks ebb and warnings; Barlow / Barlow Condensed signage.
+   LAYOUT: header strip, current hero (status left, curve right), four instrument cards, beach notes, sources. */
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f4,#0c171c);--card:light-dark(#ffffff,#13232a);--ink:light-dark(#0e1d24,#e4edef);--muted:light-dark(#53656c,#93a7ad);--line:light-dark(#d5dddd,#24373f);--sea:light-dark(#0d5e6b,#5cbac6);--seaw:light-dark(#d5ebee,#173a42);--orange:light-dark(#c0362c,#ff6b52);--orangew:light-dark(#f7ddd9,#45201b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:600;line-height:1.05;margin:0}
+.band{padding:clamp(20px,3.5vw,48px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+a{color:var(--sea)}.muted{color:var(--muted)}.small{font-size:14px}.nowrap{white-space:nowrap}
+button{font:600 15px Barlow,sans-serif;min-height:44px;padding:0 18px;border-radius:22px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+.err{color:var(--orange);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:light-dark(#0e1d24,#050d10);color:#eef3f3;padding-block:18px;border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}
+.top h1{font-size:clamp(30px,4.4vw,44px);letter-spacing:.01em}
+.top h1 span{color:var(--orange)}
+.top .meta{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:14px;opacity:.85}
+.top button{border-color:#eef3f3;color:#eef3f3}
+</style>
+<header class="band top">
+  <div class="wrap">
+    <div>
+      <h1>Swim SF <span>/</span> China Beach &amp; Aquatic Park</h1>
+      <div class="small" style="opacity:.8">Live NOAA and NWS readings for the Golden Gate shore</div>
+    </div>
+    <div class="meta"><span id="stamp">Loading…</span><button id="refresh" type="button">Refresh</button></div>
+  </div>
+</header>
+
+<style>
+.hero{background:var(--card);border-bottom:1px solid var(--line)}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,350px) minmax(0,1fr);grid-template-areas:"status fig" "list fig";grid-template-rows:auto 1fr;gap:0 clamp(20px,3vw,40px)}
+.h-status{grid-area:status}.h-list{grid-area:list}.fig{grid-area:fig}
+.kicker{font:600 15px Barlow,sans-serif;color:var(--muted)}
+.state{font-size:clamp(36px,4.6vw,46px);margin:6px 0 4px;white-space:nowrap}
+.state.flood{color:var(--sea)}.state.ebb{color:var(--orange)}
+.events{list-style:none;padding:0;margin:16px 0 0;border-top:1px solid var(--line)}
+.events li{display:grid;grid-template-columns:112px 1fr;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.events b{font-weight:600;font-variant-numeric:tabular-nums}
+.fig{position:relative;min-height:340px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.tides{margin-top:12px;font-size:14px}
+@media(max-width:820px){.hero .wrap{grid-template-columns:minmax(0,1fr);grid-template-areas:"status" "fig" "list";grid-template-rows:auto}.fig{min-height:280px;margin-top:12px}}
+</style>
+<section class="band hero" aria-labelledby="curh">
+  <div class="wrap">
+    <div class="h-status">
+      <h2 id="curh" class="kicker">Tidal current · Baker Beach, 0.3 nmi NW (predicted)</h2>
+      <div id="curState" class="state num">—</div>
+      <div id="curSub" class="muted">Loading NOAA current predictions…</div>
+    </div>
+    <div class="h-list">
+      <ul id="curEvents" class="events"></ul>
+      <div id="tides" class="tides muted"></div>
+    </div>
+    <div class="fig" id="curFig"><svg id="curve" role="img" aria-label="Predicted current at Baker Beach over the next 24 hours, flood above the line and ebb below"></svg></div>
+  </div>
+</section>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 18px 14px;display:flex;flex-direction:column;gap:8px}
+.card h3{font-size:22px}
+.card .src{font-size:13px;color:var(--muted)}
+.big{font-size:clamp(40px,5vw,48px)}.big small{font-size:20px;font-weight:500;color:var(--muted)}
+.row{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:15px}
+.spark{height:58px;position:relative}.spark>svg{position:absolute;inset:0;width:100%;height:100%}
+.pair{border-top:1px solid var(--line);padding-top:10px;display:grid;gap:4px}
+.pair .num{font-size:34px}
+.arrow{display:inline-block;width:22px;height:22px;vertical-align:-4px;color:var(--sea)}
+.note{background:var(--orangew);color:var(--ink);border-radius:10px;padding:10px 12px;font-size:14px}
+.bars{display:flex;align-items:flex-end;gap:2px;height:44px}.bars i{flex:1;background:var(--sea);border-radius:2px 2px 0 0;min-height:1px}
+</style>
+<main class="band">
+  <div class="wrap grid">
+    <article class="card" id="swell">
+      <h3>Swell · buoy 46026</h3>
+      <div class="src">18 nmi west of the Golden Gate</div>
+      <div class="body muted">Loading…</div>
+    </article>
+    <article class="card" id="wind">
+      <h3>Wind · Golden Gate Bridge</h3>
+      <div class="src">NWS sensor GGBC1, mid-span</div>
+      <div class="body muted">Loading…</div>
+    </article>
+    <article class="card" id="temp">
+      <h3>Water temperature · 24-hour average</h3>
+      <div class="src">SF Bar buoy and inside the Gate</div>
+      <div class="body muted">Loading…</div>
+    </article>
+    <article class="card" id="rain">
+      <h3>Rain · past 24 hours</h3>
+      <div class="src">NWS gauge at SFO airport (KSFO)</div>
+      <div class="body muted">Loading…</div>
+    </article>
+  </div>
+</main>
+
+<style>
+.beaches .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px 40px}
+.beaches h2{font-size:30px;margin-bottom:6px}
+.beaches p{margin:0 0 10px;max-width:62ch}
+</style>
+<section class="band beaches" style="padding-top:0">
+  <div class="wrap">
+    <div>
+      <h2>China Beach</h2>
+      <p>Open to the Pacific at the mouth of the Gate, so the 46026 swell and the ebb matter most here. A long-period west or northwest swell wraps in as surge and shorebreak; a strong ebb runs out along the shore toward the Gate's outer channel.</p>
+      <p class="muted small">The Baker Beach current station above is the nearest NOAA prediction point, just west of China Beach.</p>
+    </div>
+    <div>
+      <h2>Aquatic Park</h2>
+      <p>Sheltered by the Municipal Pier breakwater, so swell rarely reaches inside. Water temperature inside the Gate and recent rain matter more: storm runoff and sewer overflows can close Bay beaches.</p>
+      <p class="small">Water-quality postings: <a href="https://webapps.sfpuc.org/sapps/beachesandbay.html">SFPUC beach map</a> · hotline <span class="nowrap">415-242-2214</span></p>
+    </div>
+  </div>
+</section>
+
+<style>
+footer{border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+footer ul{margin:6px 0 12px;padding-left:18px;columns:2 300px}
+</style>
+<footer class="band">
+  <div class="wrap">
+    <strong style="color:var(--ink)">Sources</strong>
+    <ul>
+      <li><a href="https://www.ndbc.noaa.gov/station_page.php?station=46026">NDBC 46026, San Francisco</a> (via IOOS ERDDAP)</li>
+      <li><a href="https://www.ndbc.noaa.gov/station_page.php?station=46237">NDBC 46237 / CDIP 142, SF Bar</a> (via IOOS ERDDAP)</li>
+      <li><a href="https://tidesandcurrents.noaa.gov/stationhome.html?id=9414290">NOAA 9414290, San Francisco (Presidio)</a>: water temp, wind, tides</li>
+      <li>NOAA current predictions, station PCT0256 (Baker Beach), 31 ft depth</li>
+      <li><a href="https://www.weather.gov/wrh/timeseries?site=GGBC1">NWS GGBC1, Golden Gate Bridge</a></li>
+      <li><a href="https://www.weather.gov/wrh/timeseries?site=KSFO">NWS KSFO, San Francisco Intl</a></li>
+    </ul>
+    <p style="margin:0">Readings are raw and can be late, missing or wrong; current predictions are astronomical and ignore wind and runoff. Not a safety service. Swim with others and check conditions on site.</p>
+  </div>
+</footer>
+
+<script>
+{
+const CFG={tz:'America/Los_Angeles',currentStation:'PCT0256',currentBin:1,coops:'9414290',ndbcSwell:'gov-ndbc-46026',sfBar:'edu_ucsd_cdip_142',windStation:'GGBC1',rainStation:'KSFO',app:'sf_swim_page'};
+const COOPS='https://api.tidesandcurrents.noaa.gov/api/prod/datagetter';
+const ERDDAP='https://erddap.sensors.ioos.us/erddap/tabledap/';
+const NWS='https://api.weather.gov/stations/';
+const H=3600e3,$=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tf=new Intl.DateTimeFormat('en-US',{timeZone:CFG.tz,hour:'numeric',minute:'2-digit'});
+const df=new Intl.DateTimeFormat('en-US',{timeZone:CFG.tz,weekday:'short'});
+const hf=new Intl.DateTimeFormat('en-US',{timeZone:CFG.tz,hour:'numeric'});
+const h23=new Intl.DateTimeFormat('en-US',{timeZone:CFG.tz,hour:'numeric',hourCycle:'h23'});
+const T=d=>tf.format(d),D=d=>df.format(d);
+const sameDay=(a,b)=>new Intl.DateTimeFormat('en-CA',{timeZone:CFG.tz}).format(a)===new Intl.DateTimeFormat('en-CA',{timeZone:CFG.tz}).format(b);
+const when=d=>(sameDay(d,new Date())?'':D(d)+' ')+T(d);
+const ago=d=>{const m=Math.round((Date.now()-d)/6e4);return m<1?'just now':m<90?m+' min ago':Math.round(m/60)+' h ago'};
+const ymd=d=>d.toISOString().slice(0,10).replace(/-/g,''); // UTC date, matching time_zone=gmt
+const coopsTime=s=>new Date(s.replace(' ','T')+':00Z');
+const num=v=>v===null||v===undefined||v===''||isNaN(+v)?null:+v;
+const CMP=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+const compass=d=>d==null?'—':CMP[Math.round(((d%360)+360)%360/22.5)%16];
+const cToF=c=>c*9/5+32,mToFt=m=>m*3.28084,kmhToMph=k=>k*0.621371,kmhToKt=k=>k*0.539957,mmToIn=m=>m/25.4;
+const f1=n=>n==null?'—':n.toFixed(1),f0=n=>n==null?'—':Math.round(n).toString();
+const arrow=deg=>`<svg class="arrow" viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(${(+deg+180)%360}deg)"><path d="M12 2l6 16-6-4-6 4z" fill="currentColor"/></svg>`;
+
+async function getJSON(url,ms=25000){
+  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms);
+  try{const r=await fetch(url,{signal:ac.signal});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}
+  finally{clearTimeout(t)}
+}
+const coops=p=>COOPS+'?'+new URLSearchParams({...p,station:p.station||CFG.coops,units:'english',time_zone:'gmt',format:'json',application:CFG.app});
+const erddap=(id,vars,since)=>ERDDAP+id+'.json?'+vars.join(',')+'&time%3E='+since;
+function table(j){const c=j.table.columnNames;return j.table.rows.map(r=>Object.fromEntries(c.map((k,i)=>[k,r[i]])))}
+function fail(card,what,e){const b=$(card+' .body');b.className='body err';b.textContent=`Couldn't load ${what} (${e&&e.name==='AbortError'?'timed out':e&&e.message||'error'}). Try Refresh.`}
+
+/* sparkline: pts=[[Date,value]] */
+function spark(el,pts,{color='var(--sea)',fmt=v=>f1(v)}={}){
+  const draw=()=>{const W=el.clientWidth,Hh=el.clientHeight;if(!W||pts.length<2){el.innerHTML='';return}
+    const xs=pts.map(p=>+p[0]),ys=pts.map(p=>p[1]),x0=Math.min(...xs),x1=Math.max(...xs);
+    let y0=Math.min(...ys),y1=Math.max(...ys);if(y1-y0<.5){y0-=.25;y1+=.25}
+    const X=t=>4+(t-x0)/(x1-x0||1)*(W-8),Y=v=>Hh-18-(v-y0)/(y1-y0)*(Hh-24);
+    const d=pts.map((p,i)=>(i?'L':'M')+X(+p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)).join('');
+    el.innerHTML=`<svg viewBox="0 0 ${W} ${Hh}"><path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/><text x="4" y="${Hh-1}" font-size="11" fill="var(--muted)">24 h ago</text><text x="${W-4}" y="${Hh-1}" font-size="11" fill="var(--muted)" text-anchor="end">now</text><text x="${W/2}" y="${Hh-1}" font-size="11" fill="var(--muted)" text-anchor="middle">high ${esc(fmt(Math.max(...ys)))} · low ${esc(fmt(Math.min(...ys)))}</text></svg>`};
+  draw();new ResizeObserver(draw).observe(el);
+}
+
+/* ---------- Current at Baker Beach ---------- */
+let CUR=null;
+function curAt(ev,t){
+  for(let i=0;i<ev.length-1;i++){const a=ev[i],b=ev[i+1];if(t<a.t||t>b.t)continue;
+    const f=(t-a.t)/(b.t-a.t);
+    if(a.v===0)return b.v*Math.sin(Math.PI/2*f);
+    if(b.v===0)return a.v*Math.cos(Math.PI/2*f);
+    return a.v+(b.v-a.v)*(1-Math.cos(Math.PI*f))/2}
+  return null;
+}
+async function loadCurrent(){
+  const now=new Date(),b=ymd(new Date(now-12*H)),e=ymd(new Date(+now+36*H));
+  try{
+    const j=await getJSON(coops({product:'currents_predictions',station:CFG.currentStation,bin:CFG.currentBin,begin_date:b,end_date:e,interval:'MAX_SLACK'}));
+    const cp=(j.current_predictions&&j.current_predictions.cp)||[];
+    if(!cp.length)throw new Error(j.error&&j.error.message||'no predictions');
+    const ev=cp.map(p=>({t:coopsTime(p.Time),v:+p.Velocity_Major,type:String(p.Type).toLowerCase()})).sort((a,b)=>a.t-b.t);
+    CUR={ev,flood:cp[0].meanFloodDir,ebb:cp[0].meanEbbDir};
+    renderCurrent();
+  }catch(err){$('#curState').textContent='Unavailable';const s=$('#curSub');s.className='err';s.textContent="Couldn't load NOAA current predictions ("+(err.message||'error')+'). Try Refresh.'}
+  try{
+    const j=await getJSON(coops({product:'predictions',begin_date:ymd(now),range:'48',datum:'MLLW',interval:'hilo'}));
+    const p=(j.predictions||[]).map(x=>({t:coopsTime(x.t),v:+x.v,h:x.type==='H'})).filter(x=>x.t>now).slice(0,4);
+    $('#tides').innerHTML='Tides at the Presidio: '+p.map(x=>`<span class="nowrap">${x.h?'High':'Low'} ${esc(x.v.toFixed(1))} ft ${esc(when(x.t))}</span>`).join(' · ');
+  }catch(e){$('#tides').textContent=''}
+}
+function renderCurrent(){
+  const {ev,flood,ebb}=CUR,now=new Date(),v=curAt(ev,+now);
+  const st=$('#curState'),sub=$('#curSub');
+  if(v==null){st.textContent='—';sub.textContent='No prediction for this time.';return}
+  const nextSlack=ev.find(e=>e.t>now&&e.type==='slack'),nextMax=ev.find(e=>e.t>now&&e.type!=='slack');
+  const mode=Math.abs(v)<0.15?'slack':v>0?'flood':'ebb';
+  st.className='state num '+(mode==='slack'?'':mode);
+  st.textContent=mode==='slack'?'Near slack':(mode==='flood'?'Flooding ':'Ebbing ')+Math.abs(v).toFixed(1)+' kt';
+  sub.innerHTML=mode==='flood'?`Setting ${esc(compass(flood))} (${esc(flood)}°), into the Bay.`:mode==='ebb'?`Setting ${esc(compass(ebb))} (${esc(ebb)}°), out to sea.`:'Little current right now.';
+  if(nextSlack)sub.innerHTML+=` Next slack <b class="nowrap">${esc(when(nextSlack.t))}</b>.`;
+  const list=ev.filter(e=>e.t>now).slice(0,6);
+  $('#curEvents').innerHTML=list.map(e=>`<li><b>${esc(when(e.t))}</b><span>${e.type==='slack'?'Slack':(e.type==='flood'?'Max flood ':'Max ebb ')+esc(Math.abs(e.v).toFixed(1))+' kt'}</span></li>`).join('');
+  drawCurve();
+}
+function drawCurve(){
+  const s=$('#curve');if(!CUR)return;const W=s.clientWidth,Hh=s.clientHeight;if(!W||!Hh)return;
+  const narrow=W<520,now=Date.now(),t0=now-6*H,t1=now+24*H,pl=narrow?30:44,pr=12,pt=26,pb=30;
+  const inWin=CUR.ev.filter(e=>e.t>=t0-6*H&&e.t<=t1+6*H);
+  const vm=Math.max(1,Math.ceil((Math.max(...inWin.map(e=>Math.abs(e.v)))+0.3)*2)/2);
+  const X=t=>pl+(t-t0)/(t1-t0)*(W-pl-pr),Y=v=>pt+(vm-v)/(2*vm)*(Hh-pt-pb),y0=Y(0);
+  const pts=[];for(let t=t0;t<=t1;t+=10*6e4){const v=curAt(CUR.ev,t);if(v!=null)pts.push([t,v])}
+  if(pts.length<2){s.innerHTML='';return}
+  const line=pts.map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)).join('');
+  const area=f=>`M${X(pts[0][0]).toFixed(1)} ${y0}`+pts.map(p=>'L'+X(p[0]).toFixed(1)+' '+Y(f(p[1])).toFixed(1)).join('')+`L${X(pts[pts.length-1][0]).toFixed(1)} ${y0}Z`;
+  let g=`<path d="${area(v=>Math.max(v,0))}" fill="var(--seaw)"/><path d="${area(v=>Math.min(v,0))}" fill="var(--orangew)"/>`;
+  for(let t=Math.ceil(t0/H)*H;t<=t1;t+=H){const h=+h23.format(new Date(t));if(h%3)continue;const x=X(t);
+    g+=`<line x1="${x}" x2="${x}" y1="${pt}" y2="${Hh-pb}" stroke="var(--line)" stroke-width="${h===0?1.5:1}"/>`;
+    if(!narrow||h%6===0)g+=`<text x="${x}" y="${Hh-10}" font-size="12" fill="var(--muted)" text-anchor="middle">${esc(h===0?D(new Date(t)):hf.format(new Date(t)).replace(/\s/g,''))}</text>`}
+  g+=`<line x1="${pl}" x2="${W-pr}" y1="${y0}" y2="${y0}" stroke="var(--muted)"/>`;
+  g+=`<text x="${pl-6}" y="${Y(vm)+4}" font-size="12" fill="var(--sea)" text-anchor="end">${vm}</text><text x="${pl-6}" y="${Y(-vm)+4}" font-size="12" fill="var(--orange)" text-anchor="end">${vm}</text><text x="${pl-6}" y="${y0+4}" font-size="12" fill="var(--muted)" text-anchor="end">0</text>`;
+  g+=`<text x="${pl+6}" y="${pt-10}" font-size="13" font-weight="600" fill="var(--sea)">${narrow?'Flood ↑':'Flood kt ↑ into the Bay'}</text><text x="${pl+6}" y="${Hh-pb-6}" font-size="13" font-weight="600" fill="var(--orange)">${narrow?'Ebb ↓':'Ebb kt ↓ out to sea'}</text>`;
+  g+=`<path d="${line}" fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linejoin="round"/>`;
+  for(const e of CUR.ev){if(e.t<t0||e.t>t1)continue;const x=X(+e.t),y=Y(e.v);
+    if(e.type==='slack'){g+=`<circle cx="${x}" cy="${y0}" r="4" fill="var(--card)" stroke="var(--ink)" stroke-width="1.5"/>`;continue}
+    const up=e.v>0,lab=Math.abs(e.v).toFixed(1)+(narrow?'':' kt · '+T(e.t));
+    const tx=Math.min(Math.max(x,pl+40),W-pr-40);
+    g+=`<circle cx="${x}" cy="${y}" r="4.5" fill="${up?'var(--sea)':'var(--orange)'}"/><text x="${tx}" y="${up?y-10:y+20}" font-size="12.5" font-weight="600" fill="var(--ink)" text-anchor="middle">${esc(lab)}</text>`}
+  const xn=X(now),vn=curAt(CUR.ev,now);
+  g+=`<line x1="${xn}" x2="${xn}" y1="${pt-4}" y2="${Hh-pb}" stroke="var(--ink)" stroke-dasharray="4 4"/><text x="${xn+5}" y="${pt+8}" font-size="12" font-weight="600" fill="var(--ink)">Now</text>`;
+  if(vn!=null)g+=`<circle cx="${xn}" cy="${Y(vn)}" r="6" fill="var(--ink)" stroke="var(--card)" stroke-width="2"/>`;
+  s.setAttribute('viewBox',`0 0 ${W} ${Hh}`);s.innerHTML=g;
+}
+const curRO=new ResizeObserver(drawCurve);curRO.observe($('#curve'));
+
+/* ---------- Swell, buoy 46026 ---------- */
+async function loadSwell(){
+  const V=['time','sea_surface_wave_significant_height','sea_surface_wave_period_at_variance_spectral_density_maximum','sea_surface_wave_from_direction','sea_surface_swell_wave_significant_height','sea_surface_swell_wave_period','sea_surface_swell_wave_from_direction','sea_surface_wind_wave_significant_height','sea_surface_wind_wave_period','sea_surface_wind_wave_from_direction'];
+  try{
+    const rows=table(await getJSON(erddap(CFG.ndbcSwell,V,'now-24hours'))).map(r=>({...r,t:new Date(r.time)})).sort((a,b)=>a.t-b.t);
+    const sw=rows.filter(r=>num(r.sea_surface_swell_wave_significant_height)!=null);
+    const last=sw[sw.length-1];if(!last)throw new Error('no swell reports in 24 h');
+    const wh=rows.filter(r=>num(r.sea_surface_wave_significant_height)!=null).pop()||last;
+    const hs=mToFt(last.sea_surface_swell_wave_significant_height),dir=num(last.sea_surface_swell_wave_from_direction);
+    const stale=Date.now()-last.t>3*H;
+    const b=$('#swell .body');b.className='body';
+    b.innerHTML=`<div class="big num">${esc(f1(hs))} ft <small>@ ${esc(f0(num(last.sea_surface_swell_wave_period)))} s</small></div>
+      <div class="row"><span>${dir!=null?arrow(dir):''} from <b>${esc(compass(dir))}</b> ${dir!=null?esc(f0(dir))+'°':''}</span><span class="muted">${esc(f1(+last.sea_surface_swell_wave_significant_height))} m</span></div>
+      <div class="row small muted"><span>Wind waves ${esc(f1(mToFt(num(last.sea_surface_wind_wave_significant_height))))} ft @ ${esc(f0(num(last.sea_surface_wind_wave_period)))} s ${esc(compass(num(last.sea_surface_wind_wave_from_direction)))}</span><span>Combined seas ${esc(f1(mToFt(num(wh.sea_surface_wave_significant_height))))} ft, dominant ${esc(f0(num(wh.sea_surface_wave_period_at_variance_spectral_density_maximum)))} s</span></div>
+      <div class="spark" id="swSpark"></div>
+      <div class="small ${stale?'err':'muted'}">Buoy report ${esc(when(last.t))} (${esc(ago(last.t))})${stale?' — older than 3 h':''}</div>`;
+    spark($('#swSpark'),sw.map(r=>[r.t,mToFt(r.sea_surface_swell_wave_significant_height)]),{fmt:v=>f1(v)+' ft'});
+  }catch(e){fail('#swell','buoy 46026 swell',e)}
+}
+
+/* ---------- Wind, Golden Gate Bridge ---------- */
+async function loadWind(){
+  const b=$('#wind .body');let gg=null,lvl=null;
+  const [a,c]=await Promise.allSettled([getJSON(NWS+CFG.windStation+'/observations?limit=40'),getJSON(coops({product:'wind',date:'latest'}))]);
+  if(a.status==='fulfilled'){const obs=(a.value.features||[]).map(f=>f.properties).filter(p=>p.windSpeed&&p.windSpeed.value!=null).map(p=>({t:new Date(p.timestamp),s:p.windSpeed.value,g:p.windGust&&p.windGust.value,d:p.windDirection&&p.windDirection.value})).sort((x,y)=>x.t-y.t);
+    if(obs.length)gg={last:obs[obs.length-1],hist:obs.filter(o=>o.t>Date.now()-12*H)}}
+  if(c.status==='fulfilled'&&c.value.data&&c.value.data[0]){const d=c.value.data[0];lvl={t:coopsTime(d.t),s:num(d.s),g:num(d.g),d:num(d.d)}}
+  if(!gg&&!lvl)return fail('#wind','wind',a.reason||c.reason);
+  b.className='body';let h='';
+  if(gg){const L=gg.last,stale=Date.now()-L.t>3*H,mx=Math.max(...gg.hist.map(o=>o.s),1);
+    h+=`<div class="big num">${esc(f0(kmhToMph(L.s)))} mph <small>${esc(f0(kmhToKt(L.s)))} kt</small></div>
+      <div class="row"><span>${L.d!=null?arrow(L.d):''} from <b>${esc(compass(L.d))}</b> ${L.d!=null?esc(f0(L.d))+'°':''}</span>${L.g!=null?`<span>gusts ${esc(f0(kmhToMph(L.g)))} mph</span>`:''}</div>
+      <div class="bars" title="Past 12 hours" aria-label="Wind speed bars, past 12 hours">${gg.hist.map(o=>`<i style="height:${(o.s/mx*100).toFixed(0)}%"></i>`).join('')}</div>
+      <div class="small ${stale?'err':'muted'}">Past 12 h · last report ${esc(when(L.t))} (${esc(ago(L.t))}). Sensor is high on the span; wind at the water is usually lighter.</div>`}
+  else h+=`<div class="err small">Bridge sensor GGBC1 has no recent wind report.</div>`;
+  if(lvl)h+=`<div class="pair small"><span class="muted">At water level, Presidio station 9414290</span><span><b>${esc(f0(lvl.s))} kt</b> from ${esc(compass(lvl.d))}${lvl.g!=null?', gusts '+esc(f0(lvl.g))+' kt':''} <span class="muted">· ${esc(when(lvl.t))}</span></span></div>`;
+  b.innerHTML=h;
+}
+
+/* ---------- Water temperature, 24 h averages ---------- */
+function stats(pts){if(!pts.length)return null;const v=pts.map(p=>p[1]);return{avg:v.reduce((a,b)=>a+b,0)/v.length,min:Math.min(...v),max:Math.max(...v),n:v.length,last:pts[pts.length-1]}}
+function tempBlock(name,s,id,extra=''){
+  if(!s)return `<div class="pair"><span class="muted small">${esc(name)}</span><span class="err small">No readings in the past 24 h.${extra}</span></div>`;
+  return `<div class="pair"><span class="muted small">${esc(name)}</span>
+    <span><span class="num">${esc(f1(s.avg))}°F</span> <span class="muted">${esc(f1((s.avg-32)*5/9))}°C avg</span></span>
+    <span class="small">Range ${esc(f1(s.min))}–${esc(f1(s.max))}°F · latest ${esc(f1(s.last[1]))}°F at ${esc(when(s.last[0]))} · ${esc(s.n)} readings</span>
+    <div class="spark" id="${id}"></div></div>`;
+}
+async function loadTemp(){
+  const b=$('#temp .body');
+  const [bar,gate]=await Promise.allSettled([
+    getJSON(erddap(CFG.sfBar,['time','sea_water_temperature','sea_water_temperature_qc_agg'],'now-24hours')),
+    getJSON(coops({product:'water_temperature',range:'24'}))]);
+  let sb=null,sg=null,note='',ok=0;
+  // QARTOD flags 3 (suspect) and 4 (fail) are dropped.
+  if(bar.status==='fulfilled'){ok++;const p=table(bar.value).filter(r=>num(r.sea_water_temperature)!=null&&![3,4].includes(+r.sea_water_temperature_qc_agg)).map(r=>[new Date(r.time),cToF(+r.sea_water_temperature)]).sort((x,y)=>x[0]-y[0]);sb=stats(p);if(sb)sb.pts=p}
+  if(gate.status==='fulfilled'){ok++;const p=(gate.value.data||[]).filter(d=>num(d.v)!=null).map(d=>[coopsTime(d.t),+d.v]);sg=stats(p);if(sg)sg.pts=p}
+  if(!ok)return fail('#temp','water temperature',bar.reason);
+  if(!sg&&gate.status==='fulfilled'){try{const l=await getJSON(coops({product:'water_temperature',date:'latest'}));const d=l.data&&l.data[0];if(d&&num(d.v)!=null)note=` Last reading ${f1(+d.v)}°F on ${when(coopsTime(d.t))}.`}catch(e){}}
+  b.className='body';
+  b.innerHTML=(bar.status==='fulfilled'?tempBlock('SF Bar buoy 46237, outside the Gate',sb,'tBar'):'<div class="err small">SF Bar buoy unavailable.</div>')+
+    (gate.status==='fulfilled'?tempBlock('Inside the Gate, Presidio station 9414290',sg,'tGate',esc(note)):'<div class="err small">Presidio station unavailable.</div>');
+  const sp=(id,src)=>{const el=$('#'+id);if(el&&src)spark(el,src.pts,{fmt:v=>f1(v)+'°'})};
+  sp('tBar',sb);sp('tGate',sg);
+}
+
+/* ---------- Rain, past 24 h ---------- */
+async function loadRain(){
+  try{
+    const start=new Date(Date.now()-72*H).toISOString().replace(/\.\d+Z$/,'Z');
+    const j=await getJSON(NWS+CFG.rainStation+'/observations?start='+encodeURIComponent(start));
+    const obs=(j.features||[]).map(f=>f.properties).map(p=>({t:new Date(p.timestamp),mm:p.precipitationLastHour?p.precipitationLastHour.value:null}));
+    if(!obs.length)throw new Error('no observations');
+    // One bucket per hourly report period; specials inside a period are cumulative, so keep the largest value.
+    const bk=new Map();for(const o of obs){const k=Math.floor((+o.t+239e3)/H);bk.set(k,Math.max(bk.get(k)||0,o.mm||0))}
+    const latest=obs.reduce((a,o)=>o.t>a?o.t:a,new Date(0));
+    const nowK=Math.floor((+latest+239e3)/H);let r24=0,r72=0,lastWet=null;const hrs=[];
+    for(let k=nowK-71;k<=nowK;k++){const v=bk.get(k)||0;r72+=v;if(k>nowK-24){r24+=v;hrs.push(v)}if(v>0)lastWet=k}
+    const mx=Math.max(...hrs,0.5);
+    const b=$('#rain .body');b.className='body';
+    b.innerHTML=`<div class="big num">${esc(mmToIn(r24).toFixed(2))} in <small>${esc(r24.toFixed(1))} mm</small></div>
+      <div class="bars" aria-label="Hourly rain, past 24 hours">${hrs.map(v=>`<i style="height:${(v/mx*100).toFixed(0)}%;${v?'':'opacity:.25'}"></i>`).join('')}</div>
+      <div class="row small"><span>Past 72 h: <b>${esc(mmToIn(r72).toFixed(2))} in</b></span><span class="muted">${lastWet?'Last wet hour ended '+esc(when(new Date(lastWet*H-239e3+H))):'No measurable rain in 72 h'}</span></div>
+      ${r72>0?'<div class="note">Rain in the past 3 days can carry runoff and sewer overflows to the beaches. Check the SFPUC beach map before swimming.</div>':''}
+      <div class="small muted">Latest gauge report ${esc(when(latest))}. SFO is about 10 miles south of the beaches.</div>`;
+  }catch(e){fail('#rain','SFO rain',e)}
+}
+
+/* ---------- refresh loop ---------- */
+let lastRun=0;
+async function run(){
+  lastRun=Date.now();const btn=$('#refresh');btn.disabled=true;btn.textContent='Updating…';
+  await Promise.allSettled([loadCurrent(),loadSwell(),loadWind(),loadTemp(),loadRain()]);
+  btn.disabled=false;btn.textContent='Refresh';$('#stamp').textContent='Updated '+T(new Date());
+}
+$('#refresh').addEventListener('click',run);
+setInterval(()=>{if(CUR)renderCurrent()},60e3);
+setInterval(()=>{if(!document.hidden)run()},10*60e3);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastRun>10*60e3)run()});
+run();
+}
+</script>
+</body>
+</html>
